@@ -1,23 +1,51 @@
-// All outside connections live here. NEVER put secret keys in this file:
-// everything in the frontend is visible to visitors.
+import { CreateMLCEngine } from "@mlc-ai/web-llm";
 
-// Calls your own server function (api/chat.js), which holds the secret key.
+const MODEL_ID = "Llama-3.2-1B-Instruct-q4f16_1-MLC";
+
+let enginePromise = null;
+
+async function getEngine() {
+  if (!("gpu" in navigator)) {
+    throw new Error(
+      "Your browser does not support WebGPU. NOVA AI cannot run its local model on this device."
+    );
+  }
+
+  if (!enginePromise) {
+    enginePromise = CreateMLCEngine(MODEL_ID, {
+      initProgressCallback: (progress) => {
+        console.log("NOVA AI loading:", progress.text);
+      },
+    }).catch((error) => {
+      enginePromise = null;
+      throw error;
+    });
+  }
+
+  return enginePromise;
+}
+
 export async function sendToAI(messages) {
-  const res = await fetch('/api/chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'AI is not connected yet.');
-  return data.reply;
+  try {
+    const engine = await getEngine();
+
+    const response = await engine.chat.completions.create({
+      messages,
+      temperature: 0.7,
+      max_tokens: 512,
+    });
+
+    return response.choices[0]?.message?.content ||
+      "I couldn't generate a response.";
+  } catch (error) {
+    throw new Error(error.message || "NOVA AI couldn't start.");
+  }
 }
 
 export async function generateImage() {
-  throw new Error('Image generation is not connected yet.');
+  throw new Error("Image generation is not connected yet.");
 }
 
-// Supabase will be added here in the next step.
 export async function authenticate() {
-  throw new Error('Accounts are not connected yet. Nothing was sent or saved.');
+  throw new Error("Accounts are not connected yet.");
 }
